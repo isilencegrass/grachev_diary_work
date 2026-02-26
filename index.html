@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Онлайн-дневник</title>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+<h1>📝 Онлайн-дневник</h1>
+
+<div v-if="!token">
+<input v-model="username" placeholder="Логин">
+<input v-model="password" type="password" placeholder="Пароль">
+<button @click="register">Регистрация</button>
+<button @click="login">Вход</button>
+<p>{{ error }}</p>
+</div>
+
+<div v-else>
+<h3>Привет, {{ user.username }}</h3>
+<button @click="logout">Выйти</button>
+
+<h2>Новая запись</h2>
+<input v-model="entry.title" placeholder="Заголовок">
+<textarea v-model="entry.content" placeholder="Что произошло?"></textarea>
+
+<select v-model="entry.mood">
+<option value="happy">😊 Радость</option>
+<option value="sad">😢 Грусть</option>
+<option value="angry">😡 Злость</option>
+<option value="neutral">😐 Нейтрально</option>
+</select>
+
+<button @click="saveEntry">Сохранить</button>
+
+<h2>Мои записи</h2>
+<div v-for="e in entries" :key="e.id" class="entry">
+<h3>{{ e.title }}</h3>
+<p>{{ e.content }}</p>
+<small>{{ new Date(e.created_at).toLocaleString() }}</small>
+<p>Настроение: {{ e.mood }}</p>
+<button @click="removeEntry(e.id)">Удалить</button>
+</div>
+</div>
+</div>
+
+<script>
+const { createApp } = Vue
+
+createApp({
+data(){
+return{
+username:'',
+password:'',
+token:localStorage.getItem('token'),
+user:JSON.parse(localStorage.getItem('user')||'null'),
+entries:[],
+entry:{title:'',content:'',mood:'neutral'},
+error:''
+}
+},
+methods:{
+async api(url,options={}){
+options.headers=options.headers||{}
+if(this.token) options.headers.Authorization='Bearer '+this.token
+options.headers['Content-Type']='application/json'
+const res=await fetch(url,options)
+return res.json()
+},
+async register(){
+const data=await this.api('/api/register',{method:'POST',body:JSON.stringify({username:this.username,password:this.password})})
+if(data.error) return this.error=data.error
+this.setSession(data)
+},
+async login(){
+const data=await this.api('/api/login',{method:'POST',body:JSON.stringify({username:this.username,password:this.password})})
+if(data.error) return this.error=data.error
+this.setSession(data)
+},
+setSession(data){
+this.token=data.token
+this.user=data.user
+localStorage.setItem('token',data.token)
+localStorage.setItem('user',JSON.stringify(data.user))
+this.loadEntries()
+},
+logout(){
+localStorage.clear()
+location.reload()
+},
+async loadEntries(){
+this.entries=await this.api('/api/entries')
+},
+async saveEntry(){
+await this.api('/api/entries',{method:'POST',body:JSON.stringify(this.entry)})
+this.entry={title:'',content:'',mood:'neutral'}
+this.loadEntries()
+},
+async removeEntry(id){
+await this.api('/api/entries/'+id,{method:'DELETE'})
+this.loadEntries()
+}
+},
+mounted(){
+if(this.token) this.loadEntries()
+}
+}).mount('#app')
+</script>
+</body>
+</html>
